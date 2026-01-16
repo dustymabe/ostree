@@ -38,6 +38,10 @@ stage("Build") {
       }
       stage("Generate artifacts") {
         shwrap("""
+          # Create the directory for built software to live in and set the
+          # exact perms to make sure setgid isn't set on the directory.
+          # If it is set dirs created underneath will also be setgid.
+          mkdir \$(pwd)/installed && chmod -c g-s \$(pwd)/installed
           make -C target/c install DESTDIR=\$(pwd)/installed/rootfs
           make -C tests/kolainst install DESTDIR=\$(pwd)/installed/tests
           bash -c '. /usr/lib/os-release && echo \$VERSION_ID' >\$(pwd)/installed/buildroot-id
@@ -49,7 +53,7 @@ stage("Build") {
 
 // Build FCOS and run kola tests.
 // There's some parallelization in testiso up to 8G, add 1G for overhead
-cosaPod(runAsUser: 0, memory: "9Gi", cpu: "4") {
+cosaPod(memory: "9Gi", cpu: "4") {
   stage("Build FCOS") {
     checkout scm
     unstash 'build'
@@ -62,8 +66,12 @@ cosaPod(runAsUser: 0, memory: "9Gi", cpu: "4") {
       fi
       rsync -rlv installed/tests/ /
       coreos-assembler init --force https://github.com/coreos/fedora-coreos-config
-      mkdir -p overrides/rootfs
-      # And override the on-host bits
+      # Create the overrides/rootfs directory and put the newly built
+      # software in there to override the on-host bits. We also set the exact
+      # perms for the overrides/rootfs directory to make sure setgid isn't set
+      # on the directory. If it is set dirs created underneath will also be
+      # setgid and that will leak into our build and some tests will fail.
+      mkdir -p overrides/rootfs && chmod -c g-s overrides/rootfs/
       mv installed/rootfs/* overrides/rootfs/
       rm installed -rf
       coreos-assembler fetch
