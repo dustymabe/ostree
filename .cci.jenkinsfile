@@ -74,7 +74,6 @@ cosaPod(memory: "9Gi", cpu: "4") {
       mkdir -p overrides/rootfs && chmod -c g-s overrides/rootfs/
       mv installed/rootfs/* overrides/rootfs/
       rm installed -rf
-      coreos-assembler fetch
       coreos-assembler build
       coreos-assembler osbuild qemu metal metal4k live
     """)
